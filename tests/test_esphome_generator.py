@@ -49,6 +49,11 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(names, ['Bedroom (1)', 'bedroom (2)', 'All Lights (3)', 'Hall', 'All Lights'])
         self.assertEqual(len(set(n.lower() for n in names)), len(names))
 
+    def test_fallback_wifi_name_fits(self):
+        gen = make_generator([light(1, 'a')], self.tmp)
+        for name, ssid in (('Hall', 'hall-fallback'), ('a' * 31, 'a' * 23 + '-fallback')):
+            self.assertEqual(self.parse(gen, {'name': name})['wifi']['ap']['ssid'], ssid)
+
     def test_new_controller_replaces_only_generated_yaml(self):
         gen = make_generator([light(1, 'a')], self.tmp)
         path = os.path.join(self.tmp, 'c.yaml')

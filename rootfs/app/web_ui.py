@@ -696,6 +696,7 @@ class WebUI:
                 'mesh_key': br.mesh_key,
                 'lights': list(br.lights.values()),
                 'controllers': br.controllers,
+                'groups': br.groups,
                 'scenes': br.store.data.get('scenes', []),
                 'settings': br.settings,
             }

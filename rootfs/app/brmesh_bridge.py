@@ -21,7 +21,7 @@ from state_store import StateStore
 basicConfig(level=INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
 logger = getLogger('esp_ble_bridge')
 
-ADDON_VERSION = '0.64.1'
+ADDON_VERSION = '0.64.2'
 
 
 class BRMeshBridge:

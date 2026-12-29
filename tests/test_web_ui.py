@@ -121,6 +121,14 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(self.bridge.calls, [])
         self.assertEqual(self.client.get('/api/presets', headers={'X-Forwarded-For': '192.168.1.50'}).status_code, 200)
 
+    def test_downloaded_configuration_is_complete(self):
+        self.bridge.mesh_key = '1234abcd'
+        self.bridge.groups = [{'group_id': 1, 'name': 'Hall', 'light_ids': [1, 2]}]
+        data = self.client.get('/api/settings/export').get_json()
+        self.assertEqual(set(data), {'mesh_key', 'lights', 'controllers', 'groups', 'scenes', 'settings'})
+        self.assertEqual(data['groups'], self.bridge.groups)
+        self.assertEqual([entry['light_id'] for entry in data['lights']], [1, 2, 3])
+
     def test_pairing_needs_a_controller(self):
         r = self.client.post('/api/pairing/start', json={})
         self.assertEqual(r.status_code, 400)

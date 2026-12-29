@@ -114,7 +114,8 @@ class ESPHomeConfigGenerator:
         wifi = {
             'ssid': Secret('wifi_ssid'),
             'password': Secret('wifi_password'),
-            'ap': {'ssid': f'{node[:24]}-fallback', 'password': Secret('ota_password')},
+            # A Wi-Fi name has at most 32 characters.
+            'ap': {'ssid': f'{node[:23]}-fallback', 'password': Secret('ota_password')},
         }
         if self.br.store.option('wifi_domain'):
             wifi['domain'] = Secret('wifi_domain')
