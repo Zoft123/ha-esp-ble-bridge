@@ -133,8 +133,9 @@ then click **⚡ Install** on each controller again.
   you choose which to import).
 - **Light IDs 1-255.** Lights above 255 use the app's extended addressing, which is not supported yet; they are
   listed as skipped on import.
-- **No state feedback.** BRMesh lights do not report their state, so Home Assistant shows the last state it
-  sent.
+- **No state feedback yet.** The add-on does not read the lights' state, so Home Assistant shows the last state it
+  sent. At least some BRMesh lamps can report their real state when asked; see the
+  [findings](https://github.com/Zoft123/ha-esp-ble-bridge/issues/1#issuecomment-8192362990).
 - Colors through the **All Lights** entity are verified on RGB + cold/warm white lamps. With mixed lamp types,
   the add-on sends colors light by light and uses All Lights for on/off and brightness.
 

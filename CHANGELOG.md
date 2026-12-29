@@ -11,8 +11,10 @@ Security update: please install it soon. The controllers' firmware is unchanged.
 ### Security
 - The web UI and its API only answer Home Assistant Ingress. Before, anyone who could reach port 8099 of the Home
   Assistant machine could use them without logging in: read the mesh key, download built firmware (which contains
-  the Wi-Fi password), and change lights, controllers and settings. If people or devices you do not trust could
-  reach that port, change your Wi-Fi password, and install the firmware on the controllers again with the new one.
+  the Wi-Fi password, the ESPHome API encryption key and the OTA password), and change lights, controllers and
+  settings. If people or devices you do not trust could reach that port, replace those secrets as described in the
+  [release notes](https://github.com/Zoft123/ha-esp-ble-bridge/releases/tag/v0.64.1). After changing the OTA
+  password, the next install on each controller has to be over USB.
 - The add-on no longer asks for access to the Supervisor API, which it did not use.
 
 ### Changed
