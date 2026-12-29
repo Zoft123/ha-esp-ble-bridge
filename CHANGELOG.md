@@ -4,6 +4,23 @@ What changed in each version of ESP BLE Bridge, newest first. Versions follow [S
 Releases before 0.60.0 belong to the original project by Chris Valentino; their history is in
 [tofuweasel/ha-esp-ble-bridge](https://github.com/tofuweasel/ha-esp-ble-bridge).
 
+## [0.64.0] - 2026-12-28
+
+Controller firmware 2.3.0: after updating, click **Regenerate configs** on the Controllers tab, then install it on every
+controller. If you have not imported your export since version 0.60.0, import it again first.
+
+### Added
+- **Groups from the BRMesh app** ([#2](https://github.com/Zoft123/ha-esp-ble-bridge/issues/2)). Every group in the
+  app's export becomes a light entity that switches all its lamps at the same moment with one group command, as
+  the app does, instead of one command per lamp. The lights in the group show the new state in Home Assistant.
+  The import preview lists the groups.
+
+### Fixed
+- Creating a controller with the name of an earlier one (e.g. after reinstalling the add-on) kept the old
+  generated YAML, so its firmware was built with the old lights. Files the add-on did not generate are still kept.
+- A command to all lamps is no longer undone by repeats of an older command to a single lamp, and a command to
+  a single lamp is no longer undone by repeats of an older one to all lamps.
+
 ## [0.63.1] - 2026-11-15
 
 Controller firmware 2.2.1: install it on every controller (Controllers tab) after updating.

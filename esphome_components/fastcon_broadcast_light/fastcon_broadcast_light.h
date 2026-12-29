@@ -41,6 +41,7 @@ class FastconBroadcastLight : public Component, public light::LightOutput {
   uint8_t sequence_{1};
   bool first_write_{true};
   bool was_on_{false};
+  uint32_t seen_group_off_{0};
   bool color_interlock_{false};
 };
 

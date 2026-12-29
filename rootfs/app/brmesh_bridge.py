@@ -21,7 +21,7 @@ from state_store import StateStore
 basicConfig(level=INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
 logger = getLogger('esp_ble_bridge')
 
-ADDON_VERSION = '0.63.1'
+ADDON_VERSION = '0.64.0'
 
 
 class BRMeshBridge:
@@ -56,6 +56,11 @@ class BRMeshBridge:
         self.store.data['controllers'] = value
 
     @property
+    def groups(self) -> List[dict]:
+        """The BRMesh app's groups from the last import."""
+        return self.store.data.get('groups') or []
+
+    @property
     def mesh_key(self) -> str:
         return self.store.data.get('mesh_key', '')
 
@@ -68,7 +73,7 @@ class BRMeshBridge:
         """Settings plus the mesh key, lights, controllers, scenes and groups, for the web UI."""
         return {**self.settings, 'mesh_key': self.mesh_key, 'lights': list(self.lights.values()),
                 'controllers': self.controllers, 'scenes': self.store.data.get('scenes', []),
-                'groups': self.store.data.get('groups', [])}
+                'groups': self.groups}
 
     def save_config(self):
         """Write lights (sorted by ID), controllers and settings to the state file."""
@@ -116,7 +121,8 @@ class BRMeshBridge:
         if update_mesh_key and parsed.get('mesh_key') and parsed['mesh_key'] != self.mesh_key:
             self.mesh_key = parsed['mesh_key']
             key_changed = True
-        if parsed.get('groups'):
+        # Only the app's backup lists groups (always at least "All"); other files say nothing about them.
+        if parsed.get('groups') or replace:
             self.store.data['groups'] = parsed['groups']
 
         self.lights_changed()
@@ -414,6 +420,8 @@ class BRMeshBridge:
             keys = {key for key in memory['handled'] if int(key.rpartition(':')[2] or 0) in gone}
             keys.update(self._pairing_key(light['did'], light['light_id']) for light in removed if light.get('did'))
             memory['hidden'].extend(sorted(keys - set(memory['hidden'])))
+        for group in self.groups:
+            group['light_ids'] = [i for i in group.get('light_ids') or [] if i not in gone]
         for scene in self.store.data.get('scenes', []):
             if isinstance(scene.get('lights'), list):
                 scene['lights'] = [item for item in scene['lights'] if not (

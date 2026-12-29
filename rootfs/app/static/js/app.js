@@ -1109,6 +1109,13 @@ async function importDialog() {
       ${skipped}
       <label class="check"><input type="checkbox" name="replace"> Replace the light list (remove lights that are not in this file)</label>
       <label class="check"><input type="checkbox" name="update_names" checked> Use the app's names for lights I already have</label>`;
+    const groups = p.groups.filter(g => g.group_id !== 0 && g.light_ids.length);
+    if (groups.length) {
+      const line = document.createElement('p');
+      line.className = 'small';
+      line.textContent = `Groups: ${groups.map(g => `${g.name} (${g.light_ids.length} lights)`).join(', ')}`;
+      $('[data-preview] .table-wrap', body).after(line);
+    }
     $('[data-apply]', body).disabled = !p.lights.length && !p.mesh_key_found;
     const meshSelect = $('[data-mesh]', body);
     if (meshSelect) meshSelect.onchange = () => { mesh = meshSelect.value; preview(); };

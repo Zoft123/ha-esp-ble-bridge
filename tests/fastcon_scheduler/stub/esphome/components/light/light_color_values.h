@@ -7,6 +7,8 @@ struct LightColorValues {
   bool on{true};
   float brightness{1}, color_brightness{1}, red{1}, green{1}, blue{1}, cold{0}, warm{0};
   bool is_on() const { return on; }
+  void set_state(bool v) { on = v; }
+  void set_brightness(float v) { brightness = v; }
   ColorMode get_color_mode() const { return mode; }
   float get_brightness() const { return brightness; }
   float get_color_brightness() const { return color_brightness; }

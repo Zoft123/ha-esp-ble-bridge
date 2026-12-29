@@ -1,9 +1,11 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <deque>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 #include <esp_gap_ble_api.h>
 #include "esphome/core/component.h"
@@ -47,6 +49,8 @@ namespace esphome
             // All group lights share one slot: the group selector is lamp-side state, so one group's
             // selector + command must never interleave with another group's.
             static const uint32_t TARGET_GROUPS = 0x101;
+            // Groups made in the brMesh app: TARGET_APP_GROUP + group number, one slot per group.
+            static const uint32_t TARGET_APP_GROUP = 0x10000;
 
             // Queue an already encoded packet for `target`. Packets queued for the same target before
             // the controller's next loop() belong to the same submission and are sent in order.
@@ -56,6 +60,23 @@ namespace esphome
             // before they were sent once (power-on transitions, group selectors).
             void queueCommand(uint32_t target, const std::vector<uint8_t> &data, bool required = false,
                               uint32_t owner = 0);
+
+            // --- groups of the brMesh app ---
+            // Every lamp stores the number of the group the app put it in, and one packet reaches all lamps
+            // with that number at the same moment. `light_ids` are its lamps, to
+            // keep group and single light commands in order.
+            void set_group_members(uint8_t group_id, const std::vector<uint8_t> &light_ids);
+            void queue_group(uint8_t group_id, const std::vector<uint8_t> &light_data, bool required = false);
+
+            // The single lights of this controller, so a group can show its state on its members.
+            void register_light(uint8_t light_id, light::LightState *state) { lights_.emplace_back(light_id, state); }
+            light::LightState *find_light(uint8_t light_id) const;
+            // Counts the "off" commands to all lamps: groups must send a power-on after one.
+            void note_all_off() { all_off_count_++; }
+            uint32_t get_all_off_count() const { return all_off_count_; }
+            // The same for groups: the "All Lights" light must send a power-on after one.
+            void note_group_off() { group_off_count_++; }
+            uint32_t get_group_off_count() const { return group_off_count_; }
 
             void clear_queue();
             bool is_queue_empty() const
@@ -113,6 +134,7 @@ namespace esphome
             struct Submission
             {
                 uint32_t owner{0};
+                uint32_t order{0};  // rises with every submission
                 std::vector<Packet> packets;
                 size_t cursor{0};
                 uint8_t rounds_left{1};
@@ -129,8 +151,22 @@ namespace esphome
             // Picks the next packet to advertise, or returns false if nothing is pending.
             bool next_packet_(std::vector<uint8_t> &out);
             bool start_advertising_(const std::vector<uint8_t> &data);
+            // True if every lamp that `narrow` reaches is also reached by `wide` (a group or broadcast).
+            bool target_covers_(uint32_t wide, uint32_t narrow) const;
+            bool shares_lamps_(uint32_t a, uint32_t b) const;
+            // True if a slot that shares lamps with `slot` holds an older command.
+            bool must_wait_(const Slot &slot) const;
+            // Cuts a submission that a newer command replaces down to what must still be sent.
+            // Returns false if nothing is left of it.
+            static bool keep_required_(Submission &sub);
+
+            std::vector<std::pair<uint32_t, std::bitset<256>>> group_members_;
+            std::vector<std::pair<uint8_t, light::LightState *>> lights_;
+            uint32_t all_off_count_{0};
+            uint32_t group_off_count_{0};
 
             std::vector<Slot> slots_;
+            uint32_t next_order_{0};
             size_t next_slot_{0};
             uint32_t tick_{1};
             mutable std::mutex queue_mutex_;

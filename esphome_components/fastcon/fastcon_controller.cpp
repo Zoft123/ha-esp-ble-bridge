@@ -19,6 +19,75 @@ namespace fastcon {
 
 static const char *const TAG = "fastcon.controller";
 
+light::LightState *FastconController::find_light(uint8_t light_id) const {
+  for (auto &entry : lights_)
+    if (entry.first == light_id)
+      return entry.second;
+  return nullptr;
+}
+
+void FastconController::set_group_members(uint8_t group_id, const std::vector<uint8_t> &light_ids) {
+  std::bitset<256> members;
+  for (uint8_t id : light_ids)
+    members.set(id);
+  group_members_.emplace_back(TARGET_APP_GROUP + group_id, members);
+}
+
+void FastconController::queue_group(uint8_t group_id, const std::vector<uint8_t> &light_data, bool required) {
+  // [data length + 3 | 3] [device type 43050, little-endian] [group number] [light data]. The app sends the
+  // RGBCW type for groups of every lamp type.
+  std::vector<uint8_t> payload(12, 0);
+  payload[0] = static_cast<uint8_t>((((light_data.size() + 3) & 0x0F) << 4) | 0x03);
+  payload[1] = 0x2A;
+  payload[2] = 0xA8;
+  payload[3] = group_id;
+  std::copy_n(light_data.begin(), std::min<size_t>(light_data.size(), 8), payload.begin() + 4);
+  this->queueCommand(TARGET_APP_GROUP + group_id, this->generate_command(5, 0, payload, true), required);
+}
+
+bool FastconController::target_covers_(uint32_t wide, uint32_t narrow) const {
+  const bool narrow_is_light = narrow >= 1 && narrow <= 255;
+  if (wide == TARGET_BROADCAST)
+    return narrow_is_light || narrow == TARGET_GROUPS || narrow >= TARGET_APP_GROUP;
+  if (wide < TARGET_APP_GROUP || !narrow_is_light)
+    return false;
+  for (auto &group : group_members_)
+    if (group.first == wide)
+      return group.second.test(narrow);
+  return false;
+}
+
+bool FastconController::shares_lamps_(uint32_t a, uint32_t b) const {
+  // Temporary groups are picked by a mask, so they may hold any lamp of an app group.
+  if ((a == TARGET_GROUPS && b >= TARGET_APP_GROUP) || (b == TARGET_GROUPS && a >= TARGET_APP_GROUP))
+    return true;
+  return target_covers_(a, b) || target_covers_(b, a);
+}
+
+bool FastconController::must_wait_(const Slot &slot) const {
+  const uint32_t order = slot.submissions.front().order;
+  return std::any_of(slots_.begin(), slots_.end(), [&](const Slot &other) {
+    return !other.submissions.empty() && other.submissions.front().order < order &&
+           shares_lamps_(slot.target, other.target);
+  });
+}
+
+bool FastconController::keep_required_(Submission &sub) {
+  size_t last_required = SIZE_MAX;
+  if (!sub.first_pass_done) {
+    for (size_t i = sub.cursor; i < sub.packets.size(); i++) {
+      if (sub.packets[i].required && !sub.packets[i].sent)
+        last_required = i;
+    }
+  }
+  if (last_required == SIZE_MAX)
+    return false;
+  // Keep it up to its last required packet; the state after that is superseded.
+  sub.packets.resize(last_required + 1);
+  sub.rounds_left = 1;
+  return true;
+}
+
 void FastconController::queueCommand(uint32_t target, const std::vector<uint8_t> &data, bool required,
                                      uint32_t owner) {
   std::lock_guard<std::mutex> lock(queue_mutex_);
@@ -47,25 +116,30 @@ void FastconController::queueCommand(uint32_t target, const std::vector<uint8_t>
         }
         continue;
       }
-      size_t last_required = SIZE_MAX;
-      if (!sub.first_pass_done) {
-        for (size_t i = sub.cursor; i < sub.packets.size(); i++) {
-          if (sub.packets[i].required && !sub.packets[i].sent)
-            last_required = i;
-        }
-      }
-      if (last_required != SIZE_MAX) {
-        // Keep it up to its last required packet; the state after that is superseded.
-        sub.packets.resize(last_required + 1);
-        sub.rounds_left = 1;
+      if (keep_required_(sub)) {
         kept.push_back(std::move(sub));
       } else {
         dropped_count_++;
       }
     }
     slot.submissions = std::move(kept);
-    slot.submissions.push_back(Submission{owner, {}, 0, repeats_, false});
+    slot.submissions.push_back(Submission{owner, next_order_++, {}, 0, repeats_, false});
     slot.tick = tick_;
+
+    // A group or broadcast command also replaces what is pending for the lamps it reaches; otherwise a
+    // repeat of an older single light command could undo it. next_packet_() removes emptied slots.
+    for (auto &other : slots_) {
+      if (!target_covers_(target, other.target))
+        continue;
+      std::deque<Submission> still_needed;
+      for (auto &sub : other.submissions) {
+        if (keep_required_(sub))
+          still_needed.push_back(std::move(sub));
+        else
+          dropped_count_++;
+      }
+      other.submissions = std::move(still_needed);
+    }
   }
 
   slot.submissions.back().packets.push_back(Packet{data, required, false});
@@ -139,16 +213,22 @@ bool FastconController::next_packet_(std::vector<uint8_t> &out) {
     return false;
 
   // Round-robin over targets, but every target's first transmission goes before any repeat, so a
-  // large change (many lights at once) reaches every lamp once as fast as possible.
+  // large change (many lights at once) reaches every lamp once as fast as possible. A command waits for
+  // older ones that reach the same lamps (group, then one of its lights), so the newest state wins. The
+  // oldest command never waits, so there is always one to send.
   const size_t count = slots_.size();
-  size_t pick = next_slot_ % count;
+  size_t pick = count;
   for (size_t i = 0; i < count; i++) {
     const size_t idx = (next_slot_ + i) % count;
-    if (!slots_[idx].submissions.front().first_pass_done) {
-      pick = idx;
+    const bool first_pass = !slots_[idx].submissions.front().first_pass_done;
+    if ((!first_pass && pick != count) || must_wait_(slots_[idx]))
+      continue;
+    pick = idx;
+    if (first_pass)
       break;
-    }
   }
+  if (pick == count)
+    return false;
 
   Slot &slot = slots_[pick];
   Submission &sub = slot.submissions.front();

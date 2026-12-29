@@ -181,6 +181,7 @@ void FastconGroupLight::write_state(light::LightState *state) {
 
   if (!is_on) {
     queue_group_control_({0x00});
+    controller_->note_group_off();
     was_on_ = false;
     ESP_LOGD(TAG, "Group OFF start=%u mask=0x%02X",
              start_light_id_, mask_);

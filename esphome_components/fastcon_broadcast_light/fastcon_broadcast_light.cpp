@@ -134,6 +134,7 @@ void FastconBroadcastLight::write_state(light::LightState *state) {
 
   if (!is_on) {
     queue_broadcast_({0x00});
+    controller_->note_all_off();
     was_on_ = false;
     ESP_LOGD(TAG, "All lamps OFF");
     return;
@@ -144,11 +145,12 @@ void FastconBroadcastLight::write_state(light::LightState *state) {
   // repeat it for brightness/color/white changes while the lamp is
   // already on, and repeating it resets the lamp to its previous state,
   // which overrides the 6-byte command below.
-  if (!was_on_) {
+  if (!was_on_ || seen_group_off_ != controller_->get_group_off_count()) {
     queue_broadcast_({0x80}, true);
     ESP_LOGD(TAG, "All lamps ON (power)");
   }
   was_on_ = true;
+  seen_group_off_ = controller_->get_group_off_count();
 
   // RGB and RGBW lamps (43168, 43169) have no cold/warm white LEDs.
   const bool supports_cwww = device_type_ != 43168 && device_type_ != 43169;

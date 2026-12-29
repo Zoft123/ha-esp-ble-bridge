@@ -302,7 +302,7 @@ class WebUI:
             path = None
             if write_yaml:
                 br.esphome_generator.ensure_secrets()
-                br.esphome_generator.generate_all_configs(force=False)
+                br.esphome_generator.write_new_controller(entry)
                 path = br.esphome_generator.config_path(entry)
                 entry['esphome_path'] = path
             br.save_config()

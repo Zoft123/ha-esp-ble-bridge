@@ -131,7 +131,7 @@ void FastconController::pairing_drop_packets_() {
   // Discovery requests and replies still queued must not go out once pairing has ended.
   std::lock_guard<std::mutex> lock(this->queue_mutex_);
   this->slots_.erase(std::remove_if(this->slots_.begin(), this->slots_.end(),
-                                    [](const Slot &slot) { return slot.target >= TARGET_PAIRING; }),
+                                    [](const Slot &slot) { return slot.target >= TARGET_PAIRING && slot.target < TARGET_APP_GROUP; }),
                      this->slots_.end());
   if (this->next_slot_ >= this->slots_.size())
     this->next_slot_ = 0;

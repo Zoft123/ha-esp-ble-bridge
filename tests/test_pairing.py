@@ -85,6 +85,12 @@ class PairingTest(unittest.TestCase):
         self.assertNotIn(3, b.lights)
         self.assertEqual(status['lamps'], [])  # its entry is hidden too
 
+    def test_removed_light_leaves_its_group(self):
+        b = self.make('off|')
+        b.store.data['groups'] = [{'group_id': 1, 'name': 'Ceiling', 'light_ids': [1, 2]}]
+        b.remove_lights([1])
+        self.assertEqual(b.groups[0]['light_ids'], [2])
+
     def test_clear_hides_the_list_and_start_resets_it(self):
         b = self.make('off|4,0011223344ff,43050,wait;')
         b.clear_pairing(self.controller)

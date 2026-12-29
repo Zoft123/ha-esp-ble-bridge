@@ -37,6 +37,8 @@ Home Assistant ──ESPHome API──▶ ESP32 (ESPHome + FastCon) ──BLE ad
   while pairing).
 - **Colors as the app sends them**: brightness, RGB and cold/warm white are encoded exactly like the BRMesh
   app (verified against the app's own code), plus one-tap white and color presets in the web UI.
+- **Groups from the BRMesh app**: each group in the app's export becomes a light entity that switches all its
+  lamps at the same moment with one Bluetooth command.
 - **Pair new lamps from the ESP32**: reset a lamp and press **Start pairing**; the controller gives it a free
   light ID and your mesh key, the way the app does, and the lamp is added to the light list.
 - **No surprises on reboot**: restarting the ESP32 does not switch any lamps.
@@ -100,6 +102,14 @@ are skipped (firmware 2.2.0), and **Clear list** stops pairing and empties the c
 app, this sends nothing to the lamp: it keeps working until it is paired again, and can then be added in the
 BRMesh app (or on another phone) or paired here again. **Remove all lights** plus **Clear all pairing lists**
 start pairing over from scratch.
+
+**Groups:** the lamps store which group of the BRMesh app they are in, so create and change groups in the app,
+then export and import again and click **⚡ Install** on each controller. A lamp is in one group at most. The
+"All" group of the app is the **All Lights** entity (with two or more lights). Use the group's entity in Home
+Assistant rather than a Home Assistant light group, which sends one command per lamp. Switching a group updates its
+lights in Home Assistant; switching its lights one by one does not change the state shown for the group. Controllers
+do not know about each other's commands: if a group's lights are split over several controllers, its command
+reaches all of them, but only the lights on the controller you used show the new state.
 
 When you add, rename or remove lights later, import a new export, pair them, or edit the lights in the add-on,
 then click **⚡ Install** on each controller again.

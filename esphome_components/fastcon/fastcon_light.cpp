@@ -51,6 +51,68 @@ light::LightTraits FastconLight::get_traits() {
   return t;
 }
 
+void FastconLight::setup_state(light::LightState *state) {
+  if (this->controller_ == nullptr)
+    return;
+  if (this->group_id_ != 0) {
+    this->controller_->set_group_members(this->group_id_, this->member_ids_);
+  } else {
+    this->controller_->register_light(this->light_id_, state);
+  }
+}
+
+std::vector<uint8_t> FastconLight::encode_(light::LightState *state) {
+  auto &values = state->current_values;
+  if (this->kind_ == KIND_DIMMABLE) {
+    // Brightness-only lamps take a single byte: 0x80 | brightness (7 bit), or 0 for off.
+    if (!values.is_on())
+      return {0x00};
+    uint8_t bri = static_cast<uint8_t>(std::min(values.get_brightness() * 127.0f + 0.5f, 127.0f));
+    return {static_cast<uint8_t>(0x80 | (bri == 0 ? 1 : bri))};
+  }
+  if (values.get_color_mode() == light::ColorMode::WHITE)
+    return this->controller_->get_white_light_data(state);
+  return this->controller_->get_light_data(state);
+}
+
+void FastconLight::write_group_(light::LightState *state, const std::vector<uint8_t> &light_bytes) {
+  const auto &values = state->current_values;
+  std::vector<light::LightState *> members;
+  bool all_on = this->group_on_ && this->seen_all_off_ == this->controller_->get_all_off_count();
+  for (uint8_t id : this->member_ids_) {
+    auto *member = this->controller_->find_light(id);
+    if (member == nullptr) {
+      all_on = false;  // on another controller: it may be off, so send the power command to be safe
+      continue;
+    }
+    members.push_back(member);
+    all_on = all_on && member->remote_values.is_on();
+  }
+
+  // Lamps go from off to on with a 1 byte power command, like the app sends; repeating it while they are
+  // on would briefly bring back their previous state. The brightness byte of dimmable lamps is one itself.
+  if (values.is_on() && !all_on && this->kind_ != KIND_DIMMABLE)
+    this->controller_->queue_group(this->group_id_, {0x80}, true);
+  this->controller_->queue_group(this->group_id_, light_bytes);
+  this->group_on_ = values.is_on();
+  if (!this->group_on_)
+    this->controller_->note_group_off();
+  this->seen_all_off_ = this->controller_->get_all_off_count();
+
+  // Show the new state on the members' entities, without sending anything for them.
+  for (auto *member : members) {
+    if (member->get_traits().supports_color_mode(values.get_color_mode())) {
+      member->remote_values = values;
+    } else {
+      member->remote_values.set_state(values.is_on());
+      member->remote_values.set_brightness(values.get_brightness());
+    }
+    member->current_values = member->remote_values;
+    member->publish_state();
+  }
+  ESP_LOGD(TAG, "Group %u: %s", this->group_id_, values.is_on() ? "on" : "off");
+}
+
 void FastconLight::write_state(light::LightState *state) {
   if (this->controller_ == nullptr) {
     ESP_LOGW(TAG, "No controller bound; dropping command");
@@ -64,26 +126,10 @@ void FastconLight::write_state(light::LightState *state) {
     return;
   }
 
-  std::vector<uint8_t> light_bytes;
-  auto &values = state->current_values;
-
-  // Determine if it's a "white-only" command
-  bool is_white_only = values.get_color_mode() == light::ColorMode::WHITE;
-
-  if (this->kind_ == KIND_DIMMABLE) {
-    // Brightness-only lamps take a single byte: 0x80 | brightness (7 bit), or 0 for off.
-    if (!values.is_on()) {
-      light_bytes = {0x00};
-    } else {
-      uint8_t bri = static_cast<uint8_t>(std::min(values.get_brightness() * 127.0f + 0.5f, 127.0f));
-      light_bytes = {static_cast<uint8_t>(0x80 | (bri == 0 ? 1 : bri))};
-    }
-  } else if (is_white_only) {
-    ESP_LOGV(TAG, "Sending white-only command for light %u", (unsigned)this->light_id_);
-    light_bytes = this->controller_->get_white_light_data(state);
-  } else {
-    ESP_LOGV(TAG, "Sending RGB/color command for light %u", (unsigned)this->light_id_);
-    light_bytes = this->controller_->get_light_data(state);
+  const std::vector<uint8_t> light_bytes = this->encode_(state);
+  if (this->group_id_ != 0) {
+    this->write_group_(state, light_bytes);
+    return;
   }
 
   // Wrap into inner payload for this light_id
