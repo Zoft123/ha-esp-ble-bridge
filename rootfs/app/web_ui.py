@@ -17,8 +17,32 @@ from esphome_generator import BRIDGE_FIRMWARE_VERSION, LIGHTS_PER_CONTROLLER_WAR
 
 log = logging.getLogger(__name__)
 
+# The Supervisor's Ingress proxy. Home Assistant checks the login before a request gets there.
+INGRESS_ADDRESS = '172.30.32.2'
+
+
+class IngressOnly:
+    """WSGI middleware that refuses every request that does not come from Home Assistant Ingress.
+
+    The add-on is on the host network, so its port can be reached from the whole LAN, and the API has no
+    login of its own. This has to wrap ProxyFix: it needs the address of the connection, not the one in
+    X-Forwarded-For, which the client chooses.
+    """
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        if environ.get('REMOTE_ADDR') == INGRESS_ADDRESS:
+            return self.wsgi_app(environ, start_response)
+        message = b'Open ESP BLE Bridge from the Home Assistant sidebar or its add-on page.\n'
+        start_response('403 Forbidden', [('Content-Type', 'text/plain; charset=utf-8'),
+                                         ('Content-Length', str(len(message)))])
+        return [message]
+
+
 app = Flask(__name__, static_folder='/app/static', template_folder='/app/templates')
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+app.wsgi_app = IngressOnly(ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1))
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # an export is a few KB
 
 NO_ENTITY = ("Home Assistant has no entity for this light yet. Install the firmware on a controller and add it "

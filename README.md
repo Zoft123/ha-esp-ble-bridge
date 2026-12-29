@@ -70,7 +70,7 @@ Home Assistant ──ESPHome API──▶ ESP32 (ESPHome + FastCon) ──BLE ad
    `https://github.com/Zoft123/ha-esp-ble-bridge`.
 2. Install **ESP BLE Bridge** and start it. The first install builds the add-on image on your machine and takes
    a few minutes.
-3. Open the add-on's web UI.
+3. Open the add-on's web UI, from its page or the Home Assistant sidebar (it does not answer on its own port).
 
 ## Setup
 

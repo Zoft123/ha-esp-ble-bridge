@@ -4,6 +4,20 @@ What changed in each version of ESP BLE Bridge, newest first. Versions follow [S
 Releases before 0.60.0 belong to the original project by Chris Valentino; their history is in
 [tofuweasel/ha-esp-ble-bridge](https://github.com/tofuweasel/ha-esp-ble-bridge).
 
+## [0.64.1] - 2026-12-29
+
+Security update: please install it soon. The controllers' firmware is unchanged.
+
+### Security
+- The web UI and its API only answer Home Assistant Ingress. Before, anyone who could reach port 8099 of the Home
+  Assistant machine could use them without logging in: read the mesh key, download built firmware (which contains
+  the Wi-Fi password), and change lights, controllers and settings. If people or devices you do not trust could
+  reach that port, change your Wi-Fi password, and install the firmware on the controllers again with the new one.
+- The add-on no longer asks for access to the Supervisor API, which it did not use.
+
+### Changed
+- `http://<home assistant>:8099` no longer opens the web UI. Open it from the add-on's page or the sidebar.
+
 ## [0.64.0] - 2026-12-28
 
 Controller firmware 2.3.0: after updating, click **Regenerate configs** on the Controllers tab, then install it on every

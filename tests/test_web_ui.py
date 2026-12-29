@@ -47,6 +47,7 @@ class WebUITest(unittest.TestCase):
         cls.bridge = FakeBridge()
         web_ui.WebUI(cls.bridge)  # routes live on the module-level app; register once
         cls.client = web_ui.app.test_client()
+        cls.client.environ_base['REMOTE_ADDR'] = web_ui.INGRESS_ADDRESS
 
     def setUp(self):
         self.bridge.calls.clear()
@@ -102,6 +103,23 @@ class WebUITest(unittest.TestCase):
     def test_scan_endpoints_are_gone(self):
         self.assertEqual(self.client.post('/api/scan').status_code, 404)
         self.assertEqual(self.client.get('/api/pairing/discover').status_code, 404)
+
+    def test_only_ingress_is_answered(self):
+        """Every route, known or not, refuses other addresses, whatever the forwarding headers say."""
+        ingress = web_ui.INGRESS_ADDRESS
+        spoofed = {'X-Forwarded-For': ingress, 'X-Real-IP': ingress, 'Forwarded': f'for={ingress}'}
+        paths = {rule.rule: rule.methods - {'OPTIONS'} for rule in web_ui.app.url_map.iter_rules()}
+        paths['/no/such/page'] = {'GET'}
+        for address in ('192.168.1.50', '127.0.0.1', '172.30.32.1', '172.30.33.5', '::1', ''):
+            for path, methods in paths.items():
+                url = path.replace('<int:', '<').replace('<light_id>', '1').replace('<', '').replace('>', '')
+                for method in methods:
+                    for headers in ({}, spoofed):
+                        r = self.client.open(url, method=method, headers=headers, json={'confirm': True},
+                                             environ_overrides={'REMOTE_ADDR': address})
+                        self.assertEqual(r.status_code, 403, f'{method} {url} from {address!r}')
+        self.assertEqual(self.bridge.calls, [])
+        self.assertEqual(self.client.get('/api/presets', headers={'X-Forwarded-For': '192.168.1.50'}).status_code, 200)
 
     def test_pairing_needs_a_controller(self):
         r = self.client.post('/api/pairing/start', json={})
