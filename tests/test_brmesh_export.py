@@ -59,6 +59,17 @@ class ParseExportTest(unittest.TestCase):
         result = parse_export('{"mesh_key": "30323336", "devices": [{"device_id": 10, "name": "Living"}]}')
         self.assertEqual(result['lights'][0]['light_id'], 10)
 
+    def test_downloaded_configuration_keeps_groups(self):
+        lights = [{'light_id': i, 'name': f'L{i}', 'type_code': 43050} for i in (1, 2)]
+        groups = [{'group_id': 0, 'name': 'All', 'light_ids': [1, 2]}, {'group_id': 3, 'name': 'Hall', 'light_ids': [2]}]
+        data = {'mesh_key': '1234abcd', 'lights': lights, 'groups': groups}
+        self.assertEqual(parse_export(json.dumps(data))['groups'], groups)
+        data['groups'] = groups + [None, {'group_id': 'x', 'light_ids': []}, {'group_id': 4, 'name': 'Old', 'light_ids': [2, 9, [1]]}]
+        self.assertEqual(parse_export(json.dumps(data))['groups'],
+                         groups + [{'group_id': 4, 'name': 'Old', 'light_ids': [2]}])
+        for missing in (None, 'x', {}):
+            self.assertEqual(parse_export(json.dumps({**data, 'groups': missing}))['groups'], [])
+
     def test_prefs_xml(self):
         xml = '<?xml version="1.0"?><map><string name="ctrlKey">deadbeef</string></map>'
         self.assertEqual(parse_export(xml)['mesh_key'], 'deadbeef')

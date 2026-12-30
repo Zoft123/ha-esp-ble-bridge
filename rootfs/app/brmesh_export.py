@@ -236,7 +236,20 @@ def _from_legacy(data: Dict) -> Dict:
         if 'skip_reason' not in d and isinstance(dev.get('supports_cwww'), bool):
             d['supports_cwww'] = dev['supports_cwww']
         devices.append(d)
-    return _result('legacy_json', [{'id': 'legacy', 'label': 'Lights', 'mesh_key': _valid_key(data.get('mesh_key')), **_split(devices)}])
+    mesh = {'id': 'legacy', 'label': 'Lights', 'mesh_key': _valid_key(data.get('mesh_key')), **_split(devices)}
+    mesh['groups'] = _legacy_groups(data.get('groups'), {l['light_id'] for l in mesh['lights']})
+    return _result('legacy_json', [mesh])
+
+
+def _legacy_groups(groups: Any, known: set) -> List[Dict]:
+    """The groups in the add-on's own downloaded configuration, with only the lights that are in the file."""
+    result = []
+    for g in groups if isinstance(groups, list) else []:
+        if not isinstance(g, dict) or type(g.get('group_id')) is not int or not isinstance(g.get('light_ids'), list):
+            continue
+        result.append({'group_id': g['group_id'], 'name': str(g.get('name') or f"Group {g['group_id']}"),
+                       'light_ids': [i for i in g['light_ids'] if type(i) is int and i in known]})
+    return result
 
 
 def _from_prefs_xml(text: str) -> Dict:

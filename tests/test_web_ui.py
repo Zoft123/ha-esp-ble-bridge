@@ -126,6 +126,7 @@ class WebUITest(unittest.TestCase):
         self.bridge.groups = [{'group_id': 1, 'name': 'Hall', 'light_ids': [1, 2]}]
         data = self.client.get('/api/settings/export').get_json()
         self.assertEqual(set(data), {'mesh_key', 'lights', 'controllers', 'groups', 'scenes', 'settings'})
+        self.assertEqual(data['mesh_key'], '1234abcd')
         self.assertEqual(data['groups'], self.bridge.groups)
         self.assertEqual([entry['light_id'] for entry in data['lights']], [1, 2, 3])
 

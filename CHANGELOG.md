@@ -9,7 +9,8 @@ Releases before 0.60.0 belong to the original project by Chris Valentino; their 
 A small update. The controllers' firmware is unchanged, so nothing needs to be installed on them.
 
 ### Fixed
-- **Download configuration** (Settings) left out the groups from the BRMesh app. They are in the file now.
+- **Download configuration** (Settings) left out the groups from the BRMesh app. They are in the file now, and
+  importing the file brings them back.
 - ESPHome refused the configuration of a controller with a name of 24 or more characters, because the name of its
   fallback Wi-Fi network was one character too long.
 
